@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Анализатор производительности</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: system-ui, -apple-system, sans-serif; background: #f9fafb; padding: 12px; }
+        .container { max-width: 1400px; margin: 0 auto; }
+        h1 { font-size: 1.5em; font-weight: bold; color: #1f2937; margin-bottom: 16px; }
+        h2 { font-size: 1.15em; font-weight: 600; color: #374151; margin-bottom: 12px; }
+        .card { background: white; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); padding: 16px; margin-bottom: 16px; }
+        .input-section { margin-bottom: 16px; }
+        .input-label { font-size: 0.875em; font-weight: 600; color: #374151; margin-bottom: 6px; display: block; }
+        #logInput { 
+            width: 100%; 
+            height: 120px; 
+            padding: 8px; 
+            font-family: 'Consolas', monospace; 
+            font-size: 0.75em; 
+            border: 1px solid #d1d5db; 
+            border-radius: 6px; 
+            resize: vertical;
+            margin-bottom: 8px;
+        }
+        #logInput:focus { outline: none; border-color: #3b82f6; }
+        .button-group { display: flex; gap: 8px; }
+        button { 
+            padding: 6px 16px; 
+            font-size: 0.875em; 
+            font-weight: 500; 
+            border: none; 
+            border-radius: 6px; 
+            cursor: pointer; 
+            transition: all 0.2s;
+        }
+        .btn-primary { background: #3b82f6; color: white; }
+        .btn-primary:hover { background: #2563eb; }
+        .btn-secondary { background: #6b7280; color: white; }
+        .btn-secondary:hover { background: #4b5563; }
+        .grid { display: grid; gap: 12px; }
+        .grid-2 { grid-template-columns: repeat(2, 1fr); }
+        .grid-3 { grid-template-columns: repeat(3, 1fr); }
+        .grid-4 { grid-template-columns: repeat(4, 1fr); }
+        @media (max-width: 768px) {
+            .grid-2, .grid-3, .grid-4 { grid-template-columns: 1fr; }
+        }
+        .level-card { padding: 12px; border-radius: 6px; cursor: pointer; border: 2px solid transparent; transition: all 0.2s; }
+        .level-card:hover { background: #f3f4f6; }
+        .level-card.active { background: #dbeafe; border-color: #3b82f6; }
+        .level-label { font-size: 0.75em; color: #6b7280; }
+        .level-count { font-size: 1.75em; font-weight: bold; color: #1f2937; }
+        .level-ops { font-size: 0.7em; color: #9ca3af; }
+        .level-percent { font-size: 0.875em; font-weight: 600; color: #3b82f6; margin-top: 6px; }
+        .tree-node { user-select: none; }
+        .tree-line { display: flex; align-items: center; padding: 3px 6px; cursor: pointer; border-radius: 4px; transition: background 0.2s; }
+        .tree-line:hover { background: #f9fafb; }
+        .tree-line.selected { background: #dbeafe; border-left: 3px solid #3b82f6; }
+        .tree-icon { width: 18px; flex-shrink: 0; font-size: 0.75em; }
+        .tree-name { flex: 1; font-size: 0.8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .tree-time { font-size: 0.8em; font-weight: 600; color: #374151; margin-left: 8px; }
+        .tree-percent { font-size: 0.7em; color: #6b7280; margin-left: 8px; width: 56px; text-align: right; }
+        .scrollable { max-height: 350px; overflow-y: auto; }
+        .stat-card { padding: 12px; border-radius: 6px; }
+        .stat-card.blue { background: #dbeafe; }
+        .stat-card.green { background: #d1fae5; }
+        .stat-card.purple { background: #e9d5ff; }
+        .stat-label { font-size: 0.8em; color: #374151; }
+        .stat-value { font-size: 1.25em; font-weight: bold; margin-top: 4px; }
+        .stat-value.blue { color: #1e40af; }
+        .stat-value.green { color: #065f46; }
+        .stat-value.purple { color: #6b21a8; }
+        .detail-card { border: 1px solid #e5e7eb; border-radius: 6px; padding: 12px; background: #f9fafb; margin-bottom: 12px; }
+        .detail-header { display: flex; justify-content: space-between; align-items: start; margin-bottom: 6px; }
+        .detail-title { font-weight: 600; color: #1f2937; font-size: 0.875em; }
+        .detail-time { font-size: 1em; font-weight: bold; color: #3b82f6; }
+        .child-list { display: flex; flex-direction: column; gap: 4px; }
+        .child-item { display: flex; justify-content: space-between; align-items: center; font-size: 0.8em; background: white; padding: 6px 8px; border-radius: 4px; }
+        .child-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .child-stats { display: flex; align-items: center; margin-left: 12px; }
+        .child-time { font-weight: 600; color: #374151; margin-right: 6px; }
+        .child-percent { font-size: 0.7em; color: #6b7280; }
+        .bar-chart { margin-top: 12px; }
+        .bar-row { display: flex; align-items: center; margin-bottom: 8px; }
+        .bar-label { width: 80px; font-size: 0.8em; color: #374151; }
+        .bar-container { flex: 1; display: flex; gap: 3px; }
+        .bar { height: 20px; border-radius: 4px; display: flex; align-items: center; padding: 0 6px; font-size: 0.7em; color: white; font-weight: 600; }
+        .bar.blue { background: #3b82f6; }
+        .bar.green { background: #10b981; }
+        .top-leaf-item { 
+            display: flex; 
+            align-items: center; 
+            padding: 10px; 
+            background: #f9fafb; 
+            border-radius: 6px; 
+            margin-bottom: 8px; 
+            border-left: 4px solid #ef4444;
+            transition: all 0.2s;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .top-leaf-item:hover {
+            transform: translateX(3px);
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        .top-leaf-rank { 
+            width: 32px; 
+            height: 32px; 
+            background: #ef4444; 
+            color: white; 
+            border-radius: 50%; 
+            display: flex; 
+            align-items: center; 
+            justify-content: center; 
+            font-weight: bold; 
+            font-size: 0.875em;
+            flex-shrink: 0;
+        }
+        .top-leaf-name { 
+            flex: 1; 
+            margin: 0; 
+            font-family: 'Consolas', monospace; 
+            font-size: 0.8em; 
+            overflow: hidden; 
+            text-overflow: ellipsis; 
+            white-space: nowrap;
+            min-width: 200px;
+        }
+        .top-leaf-time { 
+            font-weight: bold; 
+            font-size: 1.1em; 
+            color: #ef4444; 
+        }
+        .top-leaf-percent { 
+            font-size: 0.8em; 
+            color: #6b7280;
+            min-width: 60px;
+            text-align: right;
+        }
+        .top-leaf-level { 
+            font-size: 0.75em; 
+            color: #6b7280; 
+            background: #e5e7eb; 
+            padding: 2px 8px; 
+            border-radius: 12px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Анализ производительности</h1>
+        
+        <div class="card input-section">
+            <label class="input-label">Логи стека вызовов</label>
+            <textarea id="logInput" placeholder="Формат: .MethodName - time&#10;Пример:&#10;PurchFormLetter.run - 1028009&#10;.FormletterService.run - 1027712&#10;..validateFields - 175000"></textarea>
+            <div class="button-group">
+                <button class="btn-primary" onclick="analyzeLog()">Анализировать</button>
+                <button class="btn-secondary" onclick="loadSample()">Пример</button>
+                <button class="btn-secondary" onclick="clearAll()">Очистить</button>
+            </div>
+        </div>
+        
+        <div class="card">
+            <h2>Иерархия вызовов</h2>
+            <div class="scrollable" id="treeView"></div>
+        </div>
+
+        <div id="detailsSection"></div>
+
+        <div class="card" id="topLeafSection" style="display: none;">
+            <h2>🔥 Топ-10 самых длительных операций (конечные узлы)</h2>
+            <div style="font-size: 0.75em; color: #6b7280; margin-bottom: 12px;">
+                Суммарное время одинаковых операций. Цвет указывает на критичность:
+                <span style="background: #fecaca; padding: 2px 6px; border-radius: 4px; margin-left: 4px;">≥20% критично</span>
+                <span style="background: #fed7aa; padding: 2px 6px; border-radius: 4px; margin-left: 4px;">≥10% важно</span>
+                <span style="background: #fef3c7; padding: 2px 6px; border-radius: 4px; margin-left: 4px;">&lt;10% норма</span>
+            </div>
+            <div id="topLeafList"></div>
+        </div>
+    </div>
+
+    <script>
+        let expandedNodes = new Set();
+        let selectedOperation = null;
+        let tree = [];
+        let levelStats = [];
+        let totalTime = 0;
+
+        function parseLogToTree(data) {
+            const lines = data.split('\n');
+            const parsed = [];
+            const stack = [];
+            
+            lines.forEach((line, idx) => {
+                const match = line.match(/^(\.*)(.+?) - (\d+)$/);
+                if (match) {
+                    const level = match[1].length;
+                    const name = match[2].trim();
+                    const time = parseInt(match[3]);
+                    
+                    const node = { id: idx, level, name, time, children: [] };
+                    
+                    while (stack.length > level) stack.pop();
+                    
+                    if (stack.length > 0) {
+                        stack[stack.length - 1].children.push(node);
+                    } else {
+                        parsed.push(node);
+                    }
+                    
+                    stack[level] = node;
+                }
+            });
+            
+            return parsed;
+        }
+
+        function aggregateByLevel(tree) {
+            const levelMap = {};
+            
+            function traverse(nodes) {
+                nodes.forEach(node => {
+                    if (!levelMap[node.level]) {
+                        levelMap[node.level] = { level: node.level, items: [], totalTime: 0, count: 0 };
+                    }
+                    levelMap[node.level].items.push(node);
+                    levelMap[node.level].totalTime += node.time;
+                    levelMap[node.level].count += 1;
+                    if (node.children.length > 0) traverse(node.children);
+                });
+            }
+            
+            traverse(tree);
+            
+            return Object.values(levelMap).map(level => ({
+                ...level,
+                avgTime: Math.round(level.totalTime / level.count)
+            }));
+        }
+
+        function findNodesByName(tree, searchName) {
+            const results = [];
+            function traverse(nodes) {
+                nodes.forEach(node => {
+                    if (node.name === searchName) results.push(node);
+                    if (node.children.length > 0) traverse(node.children);
+                });
+            }
+            traverse(tree);
+            return results;
+        }
+
+        function renderTreeNode(node, depth = 0) {
+            const isExpanded = expandedNodes.has(node.id);
+            const hasChildren = node.children.length > 0;
+            const isSelected = selectedOperation === node.name;
+            const icon = hasChildren ? (isExpanded ? '▼' : '▶') : '';
+            
+            let html = `
+                <div class="tree-line ${isSelected ? 'selected' : ''}" style="padding-left: ${depth * 16 + 6}px" 
+                     onclick="toggleTreeNode(${node.id}, '${node.name.replace(/'/g, "\\'")}', ${hasChildren})">
+                    <span class="tree-icon">${icon}</span>
+                    <span class="tree-name" title="${node.name}">${node.name}</span>
+                    <span class="tree-time">${node.time.toLocaleString()}</span>
+                    <span class="tree-percent">${((node.time / totalTime) * 100).toFixed(2)}%</span>
+                </div>
+            `;
+            
+            if (hasChildren && isExpanded) {
+                node.children.forEach(child => {
+                    html += renderTreeNode(child, depth + 1);
+                });
+            }
+            
+            return html;
+        }
+
+        function renderTree() {
+            const container = document.getElementById('treeView');
+            if (tree.length === 0) {
+                container.innerHTML = '<div style="text-align: center; color: #9ca3af; padding: 20px;">Нет данных</div>';
+                return;
+            }
+            container.innerHTML = tree.map(node => renderTreeNode(node)).join('');
+        }
+
+        function toggleTreeNode(nodeId, nodeName, hasChildren) {
+            if (hasChildren) {
+                if (expandedNodes.has(nodeId)) {
+                    expandedNodes.delete(nodeId);
+                } else {
+                    expandedNodes.add(nodeId);
+                }
+            }
+            selectedOperation = nodeName;
+            renderTree();
+            renderDetails();
+        }
+
+        function selectLevel(level) {
+            document.querySelectorAll('.level-card').forEach((card, idx) => {
+                card.classList.toggle('active', levelStats[idx].level === level);
+            });
+        }
+
+        function renderDetails() {
+            const container = document.getElementById('detailsSection');
+            if (!selectedOperation) {
+                container.innerHTML = '';
+                return;
+            }
+
+            const nodes = findNodesByName(tree, selectedOperation);
+            if (nodes.length === 0) {
+                container.innerHTML = '';
+                return;
+            }
+
+            const totalOpTime = nodes.reduce((sum, n) => sum + n.time, 0);
+            const avgOpTime = Math.round(totalOpTime / nodes.length);
+
+            container.innerHTML = `
+                <div class="card">
+                    <h2>Детали операции: ${selectedOperation} (${nodes.length} вызовов)</h2>
+                    
+                    <div class="grid grid-3">
+                        <div class="stat-card blue">
+                            <div class="stat-label">Общее время</div>
+                            <div class="stat-value blue">${totalOpTime.toLocaleString()} мс</div>
+                        </div>
+                        <div class="stat-card green">
+                            <div class="stat-label">Среднее время</div>
+                            <div class="stat-value green">${avgOpTime.toLocaleString()} мс</div>
+                        </div>
+                        <div class="stat-card purple">
+                            <div class="stat-label">% от общего времени</div>
+                            <div class="stat-value purple">${((totalOpTime / totalTime) * 100).toFixed(2)}%</div>
+                        </div>
+                    </div>
+
+                    <div style="margin-top: 16px;">
+                        ${nodes.map((node, idx) => `
+                            <div class="detail-card">
+                                <div class="detail-header">
+                                    <div class="detail-title">Вызов #${idx + 1}</div>
+                                    <div class="detail-time">${node.time.toLocaleString()} мс</div>
+                                </div>
+                                ${node.children.length > 0 ? `
+                                    <div style="margin-top: 8px;">
+                                        <div style="font-size: 0.8em; font-weight: 600; color: #4b5563; margin-bottom: 6px;">
+                                            Вложенные операции (${node.children.length}):
+                                        </div>
+                                        <div class="child-list">
+                                            ${node.children.map(child => `
+                                                <div class="child-item">
+                                                    <span class="child-name" title="${child.name}">${child.name}</span>
+                                                    <div class="child-stats">
+                                                        <span class="child-time">${child.time.toLocaleString()} мс</span>
+                                                        <span class="child-percent">(${((child.time / node.time) * 100).toFixed(1)}%)</span>
+                                                    </div>
+                                                </div>
+                                            `).join('')}
+                                            ${(() => {
+                                                const childrenTotal = node.children.reduce((sum, c) => sum + c.time, 0);
+                                                const unaccounted = node.time - childrenTotal;
+                                                if (unaccounted > 0) {
+                                                    return `
+                                                        <div class="child-item" style="background: #fef3c7; border-left: 3px solid #f59e0b;">
+                                                            <span class="child-name" title="Время без логов или не определено">⚠️ Не определено / без логов</span>
+                                                            <div class="child-stats">
+                                                                <span class="child-time">${unaccounted.toLocaleString()} мс</span>
+                                                                <span class="child-percent">(${((unaccounted / node.time) * 100).toFixed(1)}%)</span>
+                                                            </div>
+                                                        </div>
+                                                    `;
+                                                }
+                                                return '';
+                                            })()}
+                                        </div>
+                                    </div>
+                                ` : ''}
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        function getLeafNodes(tree) {
+            const leafNodes = [];
+            let totalUnaccounted = 0;
+            
+            function traverse(nodes) {
+                nodes.forEach(node => {
+                    if (node.children.length === 0) {
+                        leafNodes.push(node);
+                    } else {
+                        // Вычисляем не определенное время
+                        const childrenTotal = node.children.reduce((sum, c) => sum + c.time, 0);
+                        const unaccounted = node.time - childrenTotal;
+                        if (unaccounted > 0) {
+                            totalUnaccounted += unaccounted;
+                        }
+                        traverse(node.children);
+                    }
+                });
+            }
+            
+            traverse(tree);
+            
+            // Группируем одинаковые операции и суммируем время
+            const aggregated = {};
+            leafNodes.forEach(node => {
+                if (!aggregated[node.name]) {
+                    aggregated[node.name] = {
+                        name: node.name,
+                        time: 0,
+                        count: 0,
+                        minLevel: node.level,
+                        maxLevel: node.level
+                    };
+                }
+                aggregated[node.name].time += node.time;
+                aggregated[node.name].count += 1;
+                aggregated[node.name].minLevel = Math.min(aggregated[node.name].minLevel, node.level);
+                aggregated[node.name].maxLevel = Math.max(aggregated[node.name].maxLevel, node.level);
+            });
+            
+            const result = Object.values(aggregated);
+            
+            // Добавляем не определенное время как отдельный элемент
+            if (totalUnaccounted > 0) {
+                result.push({
+                    name: '⚠️ Не определено / без логов',
+                    time: totalUnaccounted,
+                    count: 1,
+                    minLevel: -1,
+                    maxLevel: -1,
+                    isUnaccounted: true
+                });
+            }
+            
+            return result;
+        }
+
+        function renderTopLeafOperations() {
+            const section = document.getElementById('topLeafSection');
+            const container = document.getElementById('topLeafList');
+            
+            if (tree.length === 0) {
+                section.style.display = 'none';
+                return;
+            }
+            
+            const aggregatedLeafs = getLeafNodes(tree);
+            const topLeafs = aggregatedLeafs
+                .sort((a, b) => b.time - a.time)
+                .slice(0, 10);
+            
+            if (topLeafs.length === 0) {
+                section.style.display = 'none';
+                return;
+            }
+            
+            section.style.display = 'block';
+            
+            container.innerHTML = topLeafs.map((node, index) => {
+                const percent = ((node.time / totalTime) * 100);
+                const percentStr = percent.toFixed(2);
+                
+                // Определяем цвет в зависимости от процента
+                let borderColor = '#ef4444'; // красный по умолчанию
+                let bgColor = '#fee2e2';
+                let rankBg = '#ef4444';
+                
+                if (percent >= 20) {
+                    borderColor = '#dc2626'; // темно-красный
+                    bgColor = '#fecaca';
+                    rankBg = '#dc2626';
+                } else if (percent >= 10) {
+                    borderColor = '#ef4444'; // красный
+                    bgColor = '#fee2e2';
+                    rankBg = '#ef4444';
+                } else if (percent >= 5) {
+                    borderColor = '#f97316'; // оранжевый
+                    bgColor = '#fed7aa';
+                    rankBg = '#f97316';
+                } else {
+                    borderColor = '#eab308'; // желтый
+                    bgColor = '#fef3c7';
+                    rankBg = '#eab308';
+                }
+                
+                const levelText = node.isUnaccounted 
+                    ? '<span style="color: #f59e0b;">Все уровни</span>'
+                    : node.minLevel === node.maxLevel 
+                        ? `Ур. ${node.minLevel}` 
+                        : `Ур. ${node.minLevel}-${node.maxLevel}`;
+                
+                const countText = node.count > 1 ? ` × ${node.count}` : '';
+                
+                // Добавляем индикатор критичности
+                let criticalBadge = '';
+                if (percent >= 20) {
+                    criticalBadge = '<span style="background: #dc2626; color: white; padding: 2px 6px; border-radius: 10px; font-size: 0.7em; margin-left: 8px; font-weight: bold;">КРИТИЧНО</span>';
+                } else if (percent >= 10) {
+                    criticalBadge = '<span style="background: #f97316; color: white; padding: 2px 6px; border-radius: 10px; font-size: 0.7em; margin-left: 8px; font-weight: bold;">ВАЖНО</span>';
+                }
+                
+                return `
+                    <div class="top-leaf-item" style="border-left-color: ${borderColor}; background: ${bgColor};">
+                        <div class="top-leaf-rank" style="background: ${rankBg};">${index + 1}</div>
+                        <div class="top-leaf-name" title="${node.name}">${node.name}${countText}</div>
+                        <div class="top-leaf-level">${levelText}</div>
+                        <div class="top-leaf-time" style="color: ${borderColor};">${node.time.toLocaleString()} мс</div>
+                        <div class="top-leaf-percent" style="font-weight: ${percent >= 10 ? 'bold' : 'normal'}; color: ${percent >= 10 ? borderColor : '#6b7280'};">${percentStr}%</div>
+                        ${criticalBadge}
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function analyzeLog() {
+            const logData = document.getElementById('logInput').value.trim();
+            
+            if (!logData) {
+                alert('Введите данные логов');
+                return;
+            }
+            
+            tree = parseLogToTree(logData);
+            
+            if (tree.length === 0) {
+                alert('Не удалось распарсить логи. Проверьте формат.');
+                return;
+            }
+            
+            levelStats = aggregateByLevel(tree);
+            totalTime = tree[0]?.time || 1;
+            
+            renderTree();
+            renderTopLeafOperations();
+        }
+
+        function loadSample() {
+            const sample = `PurchFormLetter_PackingSlip.run(VN0242838458) - 1028009
+.PurchFormLetter.run - 1028009
+..FormletterService.postPurchaseOrderPackingSlip - 1027712
+...FormletterService.run - 1027712
+....FormletterService.run(while) - 1027384
+.....PurchParmTable.insert - 245000
+......DatabaseUtils.validateBeforeInsert - 180000
+.......validateFields - 175000
+........PurchTable.validateWrite - 120000
+.........InventMovement.checkInventory - 85000
+..........InventOnhand.availPhysical - 80000
+.....InventUpd_Physical.updateNow - 520000
+......InventUpdate.writeInventTrans - 480000
+.......InventTrans.insert - 450000
+........InventTransWMS_Pick.createInventTransWMS - 120000
+........TaxCalculation.calc - 280000
+.........TaxService.calculateTax - 250000
+..........TaxEngine.compute - 220000
+.....WMSOrder.createWMSOrder - 180000
+......WHSLoadLine.createLoadLine - 150000
+.......WHSShipmentTable.createShipment - 120000
+........WHSContainerization.autoContainerize - 90000
+.....NumberSeq.num - 82384
+......NumberSeqModule.getNextNumber - 78000
+.......NumberSeqTable.selectForUpdate - 65000
+........ttsbegin - 1000
+........ttscommit - 2000`;
+
+            document.getElementById('logInput').value = sample;
+            analyzeLog();
+        }
+
+        function clearAll() {
+            document.getElementById('logInput').value = '';
+            document.getElementById('treeView').innerHTML = '<div style="text-align: center; color: #9ca3af; padding: 20px;">Нет данных</div>';
+            document.getElementById('detailsSection').innerHTML = '';
+            document.getElementById('topLeafSection').style.display = 'none';
+            tree = [];
+            levelStats = [];
+            totalTime = 0;
+            expandedNodes.clear();
+            selectedOperation = null;
+        }
+
+        // Начальное состояние
+        renderTree();
+    </script>
+</body>
+</html>
